@@ -98,32 +98,50 @@ async function buildPlaqueBuffer(file) {
 
   if (!cachedPlaque) {
     const rawPlaque = await fetchBuffer(PLAQUE_URL);
-    cachedPlaque = await sharp(rawPlaque)
+    const trimmed = await sharp(rawPlaque).trim().ensureAlpha().toBuffer();
+    const tMeta = await sharp(trimmed).metadata();
+
+    // Remove light-grey outer matte pixels around the curved plaque so corners stay transparent
+    const { data, info } = await sharp(trimmed).raw().toBuffer({ resolveWithObject: true });
+    for (let i = 0; i < data.length; i += 4) {
+      const r = data[i], g = data[i + 1], b = data[i + 2];
+      // Light neutral grey background around the plaque frame
+      if (r > 185 && g > 185 && b > 185 && Math.abs(r - g) < 18 && Math.abs(g - b) < 18) {
+        data[i + 3] = 0;
+      }
+    }
+
+    const cleanPlaque = await sharp(data, {
+      raw: { width: info.width, height: info.height, channels: 4 }
+    })
       .trim()
-      .resize({ width: 560, height: 132, fit: 'fill' })
+      .resize({ width: 560, height: 112, fit: 'fill' })
       .png()
       .toBuffer();
+
+    cachedPlaque = cleanPlaque;
   }
 
   const rawText = await fetchBuffer(`https://files.catbox.moe/${file}`);
   const textOverlay = await sharp(rawText)
     .trim()
-    .resize({ width: 380, height: 78, fit: 'inside' })
+    .resize({ width: 345, height: 66, fit: 'inside' })
     .png()
     .toBuffer();
 
   const meta = await sharp(textOverlay).metadata();
   const left = Math.round((560 - meta.width) / 2);
-  const top = Math.max(14, Math.round((132 - meta.height) / 2) - 6);
+  const top = Math.round((112 - meta.height) / 2);
 
   const output = await sharp(cachedPlaque)
     .composite([{ input: textOverlay, left, top }])
-    .webp({ quality: 88 })
+    .webp({ quality: 90, alphaQuality: 100 })
     .toBuffer();
 
   finalPlaqueCache.set(file, output);
   return output;
 }
+
 
 app.get('/ping', (req, res) => res.status(200).send('OK'));
 
