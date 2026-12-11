@@ -12,6 +12,14 @@ const UPSTASH_TOKEN = process.env.UPSTASH_REDIS_REST_TOKEN;
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'alleycat2026';
 
 const PLAQUE_URL = 'https://files.catbox.moe/bwzxxx.png';
+const PLAQUE_FILES = [
+  '4edjcn.webp',
+  'p89q15.webp',
+  'ofnp89.webp',
+  'c2bnkg.webp',
+  'drzuc4.webp',
+  'kpur4k.webp'
+];
 
 const DEFAULT_CREATIONS = [
   { id: 'init-1', title: 'Signature Showcase I', url: 'https://files.catbox.moe/53yznd.png', createdAt: 'Featured' },
@@ -29,7 +37,7 @@ const TRUSTED_TRADERS = [
 
 let memoryCreations = [...DEFAULT_CREATIONS];
 let cachedPlaque = null;
-const textBufferCache = new Map();
+const finalPlaqueCache = new Map();
 
 function escapeHtml(str) {
   return String(str || '').replace(/[&<>"']/g, (c) => ({
@@ -81,10 +89,36 @@ async function fetchBuffer(url) {
   return Buffer.from(await res.arrayBuffer());
 }
 
-// Health check for UptimeRobot
+async function buildPlaqueBuffer(file) {
+  if (finalPlaqueCache.has(file)) return finalPlaqueCache.get(file);
+
+  if (!cachedPlaque) {
+    const rawPlaque = await fetchBuffer(PLAQUE_URL);
+    cachedPlaque = await sharp(rawPlaque)
+      .trim()
+      .resize({ width: 520, height: 122, fit: 'fill' })
+      .png()
+      .toBuffer();
+  }
+
+  const rawText = await fetchBuffer(`https://files.catbox.moe/${file}`);
+  const textOverlay = await sharp(rawText)
+    .trim()
+    .resize({ width: 350, height: 86, fit: 'inside' })
+    .png()
+    .toBuffer();
+
+  const output = await sharp(cachedPlaque)
+    .composite([{ input: textOverlay, gravity: 'center' }])
+    .webp({ quality: 86 })
+    .toBuffer();
+
+  finalPlaqueCache.set(file, output);
+  return output;
+}
+
 app.get('/ping', (req, res) => res.status(200).send('OK'));
 
-// 1. DYNAMIC PLAQUE COMPOSITOR FOR TORN SIGNATURE
 app.get('/plaque', async (req, res) => {
   try {
     const file = String(req.query.text || '').trim();
@@ -92,34 +126,10 @@ app.get('/plaque', async (req, res) => {
       return res.status(400).send('Invalid text asset filename');
     }
 
-    if (!cachedPlaque) {
-      const rawPlaque = await fetchBuffer(PLAQUE_URL);
-      cachedPlaque = await sharp(rawPlaque)
-        .trim()
-        .resize({ width: 640, height: 150, fit: 'fill' })
-        .png()
-        .toBuffer();
-    }
-
-    let textOverlay = textBufferCache.get(file);
-    if (!textOverlay) {
-      const rawText = await fetchBuffer(`https://files.catbox.moe/${file}`);
-      textOverlay = await sharp(rawText)
-        .trim()
-        .resize({ width: 430, height: 105, fit: 'inside' })
-        .png()
-        .toBuffer();
-      textBufferCache.set(file, textOverlay);
-    }
-
-    const output = await sharp(cachedPlaque)
-      .composite([{ input: textOverlay, gravity: 'center' }])
-      .png()
-      .toBuffer();
-
+    const output = await buildPlaqueBuffer(file);
     res.set({
-      'Content-Type': 'image/png',
-      'Cache-Control': 'public, max-age=86400'
+      'Content-Type': 'image/webp',
+      'Cache-Control': 'public, max-age=604800, immutable'
     });
     res.send(output);
   } catch (err) {
@@ -128,7 +138,6 @@ app.get('/plaque', async (req, res) => {
   }
 });
 
-// SHARED LUXURY CRIMSON & ROSE-GOLD THEME WRAPPER (NO CROSS-PAGE LINKS)
 function renderShell({ title, eyebrow, heading, subtitle, bodyHtml }) {
   return `<!DOCTYPE html>
 <html lang="en">
@@ -179,13 +188,7 @@ function renderShell({ title, eyebrow, heading, subtitle, bodyHtml }) {
       letter-spacing: 1px;
       margin-bottom: 8px;
     }
-    .subtitle {
-      max-width: 600px;
-      margin: 0 auto;
-      font-size: 14px;
-      line-height: 1.6;
-      color: #e5b8c0;
-    }
+    .subtitle { max-width: 600px; margin: 0 auto; font-size: 14px; line-height: 1.6; color: #e5b8c0; }
     .cta-bar { margin-top: 18px; display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
     .btn {
       display: inline-block;
@@ -200,11 +203,7 @@ function renderShell({ title, eyebrow, heading, subtitle, bodyHtml }) {
       font-weight: bold;
       letter-spacing: 0.8px;
     }
-    .grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-      gap: 20px;
-    }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 20px; }
     .card {
       background: linear-gradient(180deg, #1f040b 0%, #120206 100%);
       border: 1.5px solid #d48c70;
@@ -235,12 +234,7 @@ function renderShell({ title, eyebrow, heading, subtitle, bodyHtml }) {
     }
     .card h3 { font-size: 17px; color: #ffd7c2; margin-bottom: 4px; }
     .card p { font-size: 12.5px; color: #d8a6b0; }
-    .footer-note {
-      margin-top: 34px;
-      text-align: center;
-      font-size: 12px;
-      color: #b8828d;
-    }
+    .footer-note { margin-top: 34px; text-align: center; font-size: 12px; color: #b8828d; }
   </style>
 </head>
 <body>
@@ -261,7 +255,6 @@ function renderShell({ title, eyebrow, heading, subtitle, bodyHtml }) {
 </html>`;
 }
 
-// 2. STANDALONE LATEST CREATIONS PAGE
 app.get('/latest-creations', async (req, res) => {
   const creations = await getCreations();
   const cardsHtml = creations.map((item) => `
@@ -281,11 +274,10 @@ app.get('/latest-creations', async (req, res) => {
   }));
 });
 
-// 3. STANDALONE TRUSTED TRADERS HALL OF FAME PAGE
 app.get('/trusted-traders', (req, res) => {
   const cardsHtml = TRUSTED_TRADERS.map((trader) => `
     <article class="card">
-      <img src="${escapeHtml(trader.url)}" alt="${escapeHtml(trader.name)}" />
+      <img src="${escapeHtml(trader.url)}" alt="${escapeHtml(trader.name)}" loading="lazy" />
       <div class="card-badge">${escapeHtml(trader.badge)}</div>
       <h3>${escapeHtml(trader.name)}</h3>
       <p>${escapeHtml(trader.note)}</p>
@@ -301,7 +293,6 @@ app.get('/trusted-traders', (req, res) => {
   }));
 });
 
-// 4. PASSWORD-PROTECTED UPLOAD DASHBOARD FOR ALLEY
 app.get('/admin', async (req, res) => {
   const creations = await getCreations();
   res.send(`<!DOCTYPE html>
@@ -338,22 +329,16 @@ app.get('/admin', async (req, res) => {
   <div class="box">
     <h1>AlleyCat0101 Creations Upload</h1>
     <p class="sub">Upload a new creation directly from your device or paste a Catbox link.</p>
-
     <label>Dashboard Password</label>
     <input type="password" id="pw" placeholder="Enter password" />
-
     <label>Creation Title</label>
     <input type="text" id="title" placeholder="e.g., Custom Animated Signature" />
-
     <label>Option A: Choose Image / GIF from Device</label>
     <input type="file" id="fileInput" accept="image/*" />
-
     <label>Option B: Or Paste Direct Image URL (Catbox / ImgBB)</label>
     <input type="text" id="urlInput" placeholder="https://files.catbox.moe/..." />
-
     <button onclick="publishItem()">Publish to Latest Creations</button>
     <div id="status" class="status"></div>
-
     <div class="list">
       <label style="margin-bottom:10px;">Published Creations (${creations.length})</label>
       ${creations.map((c) => `
@@ -365,7 +350,6 @@ app.get('/admin', async (req, res) => {
       `).join('')}
     </div>
   </div>
-
   <script>
     async function uploadToCatbox(file) {
       const fd = new FormData();
@@ -377,7 +361,6 @@ app.get('/admin', async (req, res) => {
       if (!link.startsWith('https://')) throw new Error('Invalid Catbox response');
       return link;
     }
-
     async function publishItem() {
       const status = document.getElementById('status');
       status.className = 'status';
@@ -387,7 +370,6 @@ app.get('/admin', async (req, res) => {
         const title = document.getElementById('title').value.trim() || 'New Creation';
         const file = document.getElementById('fileInput').files[0];
         let imageUrl = document.getElementById('urlInput').value.trim();
-
         if (file) {
           try {
             imageUrl = await uploadToCatbox(file);
@@ -400,9 +382,7 @@ app.get('/admin', async (req, res) => {
             });
           }
         }
-
         if (!imageUrl) throw new Error('Please choose a file or paste an image URL.');
-
         const res = await fetch('/api/creations', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -410,7 +390,6 @@ app.get('/admin', async (req, res) => {
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || 'Failed to save');
-
         status.textContent = 'Published! Reloading...';
         setTimeout(() => location.reload(), 700);
       } catch (err) {
@@ -418,7 +397,6 @@ app.get('/admin', async (req, res) => {
         status.textContent = err.message;
       }
     }
-
     async function deleteItem(id) {
       const password = document.getElementById('pw').value.trim();
       const status = document.getElementById('status');
@@ -445,15 +423,10 @@ app.get('/admin', async (req, res) => {
 </html>`);
 });
 
-// API: ADD CREATION
 app.post('/api/creations', async (req, res) => {
   const { password, title, url } = req.body || {};
-  if (password !== ADMIN_PASSWORD) {
-    return res.status(401).json({ error: 'Wrong password' });
-  }
-  if (!url) {
-    return res.status(400).json({ error: 'Image URL is required' });
-  }
+  if (password !== ADMIN_PASSWORD) return res.status(401).json({ error: 'Wrong password' });
+  if (!url) return res.status(400).json({ error: 'Image URL is required' });
   const list = await getCreations();
   const entry = {
     id: 'c-' + Date.now(),
@@ -465,19 +438,19 @@ app.post('/api/creations', async (req, res) => {
   res.json({ ok: true });
 });
 
-// API: DELETE CREATION
 app.delete('/api/creations/:id', async (req, res) => {
   const { password } = req.body || {};
-  if (password !== ADMIN_PASSWORD) {
-    return res.status(401).json({ error: 'Wrong password' });
-  }
+  if (password !== ADMIN_PASSWORD) return res.status(401).json({ error: 'Wrong password' });
   const list = await getCreations();
-  const filtered = list.filter((item) => item.id !== req.params.id);
-  await saveCreations(filtered);
+  await saveCreations(list.filter((item) => item.id !== req.params.id));
   res.json({ ok: true });
 });
 
 app.get('/', (req, res) => res.redirect('/latest-creations'));
+
+// Pre-warm all 6 plaques into RAM on boot so zero Catbox fetches happen during page loads
+Promise.all(PLAQUE_FILES.map((f) => buildPlaqueBuffer(f).catch(() => null)))
+  .then(() => console.log('All 6 plaques pre-warmed in RAM'));
 
 app.listen(PORT, () => {
   console.log(`AlleyCat0101 Hub running on port ${PORT}`);
