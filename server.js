@@ -92,30 +92,22 @@ async function fetchBuffer(url) {
   if (!res.ok) throw new Error(`Fetch failed (${res.status}) for ${url}`);
   return Buffer.from(await res.arrayBuffer());
 }
+
 async function buildPlaqueBuffer(file) {
   if (finalPlaqueCache.has(file)) return finalPlaqueCache.get(file);
 
   if (!cachedPlaque) {
     const rawPlaque = await fetchBuffer(PLAQUE_URL);
-    const trimmed = await sharp(rawPlaque).trim().ensureAlpha().toBuffer();
+    const trimmed = await sharp(rawPlaque).trim().toBuffer();
+    const meta = await sharp(trimmed).metadata();
 
-    // Remove light-grey outer matte pixels around the curved plaque so corners stay transparent
-    const { data, info } = await sharp(trimmed).raw().toBuffer({ resolveWithObject: true });
-    for (let i = 0; i < data.length; i += 4) {
-      const r = data[i], g = data[i + 1], b = data[i + 2];
-      if (r > 185 && g > 185 && b > 185 && Math.abs(r - g) < 18 && Math.abs(g - b) < 18) {
-        data[i + 3] = 0;
-      }
-    }
-
-    cachedPlaque = await sharp(data, {
-      raw: { width: info.width, height: info.height, channels: 4 }
-    })
-      .trim()
+    const cropHeight = Math.max(10, Math.round(meta.height * 0.72));
+    cachedPlaque = await sharp(trimmed)
+      .extract({ left: 0, top: 0, width: meta.width, height: cropHeight })
       .resize({ width: 560, height: 112, fit: 'fill' })
-      // Brighten the dark crimson interior to a lighter, richer ruby red
-      .modulate({ brightness: 1.55, saturation: 1.25 })
-      .linear(1.08, 12)
+      // Lift dark crimson shadows and tint toward #d48a97 rose-pink
+      .modulate({ brightness: 1.75, saturation: 0.85 })
+      .tint('#d48a97')
       .png()
       .toBuffer();
   }
@@ -127,20 +119,18 @@ async function buildPlaqueBuffer(file) {
     .png()
     .toBuffer();
 
-  const meta = await sharp(textOverlay).metadata();
-  const left = Math.round((560 - meta.width) / 2);
-  const top = Math.round((112 - meta.height) / 2);
+  const tMeta = await sharp(textOverlay).metadata();
+  const left = Math.max(0, Math.round((560 - tMeta.width) / 2));
+  const top = Math.max(0, Math.round((112 - tMeta.height) / 2));
 
   const output = await sharp(cachedPlaque)
     .composite([{ input: textOverlay, left, top }])
-    .webp({ quality: 90, alphaQuality: 100 })
+    .webp({ quality: 90 })
     .toBuffer();
 
   finalPlaqueCache.set(file, output);
   return output;
 }
-
-
 
 
 app.get('/ping', (req, res) => res.status(200).send('OK'));
