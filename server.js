@@ -92,34 +92,32 @@ async function fetchBuffer(url) {
   if (!res.ok) throw new Error(`Fetch failed (${res.status}) for ${url}`);
   return Buffer.from(await res.arrayBuffer());
 }
-
 async function buildPlaqueBuffer(file) {
   if (finalPlaqueCache.has(file)) return finalPlaqueCache.get(file);
 
   if (!cachedPlaque) {
     const rawPlaque = await fetchBuffer(PLAQUE_URL);
     const trimmed = await sharp(rawPlaque).trim().ensureAlpha().toBuffer();
-    const tMeta = await sharp(trimmed).metadata();
 
     // Remove light-grey outer matte pixels around the curved plaque so corners stay transparent
     const { data, info } = await sharp(trimmed).raw().toBuffer({ resolveWithObject: true });
     for (let i = 0; i < data.length; i += 4) {
       const r = data[i], g = data[i + 1], b = data[i + 2];
-      // Light neutral grey background around the plaque frame
       if (r > 185 && g > 185 && b > 185 && Math.abs(r - g) < 18 && Math.abs(g - b) < 18) {
         data[i + 3] = 0;
       }
     }
 
-    const cleanPlaque = await sharp(data, {
+    cachedPlaque = await sharp(data, {
       raw: { width: info.width, height: info.height, channels: 4 }
     })
       .trim()
       .resize({ width: 560, height: 112, fit: 'fill' })
+      // Brighten the dark crimson interior to a lighter, richer ruby red
+      .modulate({ brightness: 1.55, saturation: 1.25 })
+      .linear(1.08, 12)
       .png()
       .toBuffer();
-
-    cachedPlaque = cleanPlaque;
   }
 
   const rawText = await fetchBuffer(`https://files.catbox.moe/${file}`);
@@ -141,6 +139,8 @@ async function buildPlaqueBuffer(file) {
   finalPlaqueCache.set(file, output);
   return output;
 }
+
+
 
 
 app.get('/ping', (req, res) => res.status(200).send('OK'));
