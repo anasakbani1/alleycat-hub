@@ -108,18 +108,23 @@ async function buildPlaqueBuffer(file) {
   const rawText = await fetchBuffer(`https://files.catbox.moe/${file}`);
   const textOverlay = await sharp(rawText)
     .trim()
-    .resize({ width: 415, height: 98, fit: 'inside' })
+    .resize({ width: 395, height: 84, fit: 'inside' })
     .png()
     .toBuffer();
 
+  const meta = await sharp(textOverlay).metadata();
+  const left = Math.round((560 - meta.width) / 2);
+  const top = Math.max(12, Math.round((132 - meta.height) / 2) - 4);
+
   const output = await sharp(cachedPlaque)
-    .composite([{ input: textOverlay, gravity: 'center' }])
+    .composite([{ input: textOverlay, left, top }])
     .webp({ quality: 88 })
     .toBuffer();
 
   finalPlaqueCache.set(file, output);
   return output;
 }
+
 
 app.get('/ping', (req, res) => res.status(200).send('OK'));
 
