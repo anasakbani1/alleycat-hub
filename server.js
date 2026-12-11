@@ -30,12 +30,16 @@ const DEFAULT_CREATIONS = [
   { id: 'init-6', title: 'Animated Signature II', url: 'https://files.catbox.moe/chuqit.gif', createdAt: 'Animated' }
 ];
 
-const TRUSTED_TRADERS = [
+const DEFAULT_TRADERS = [
   { id: 'tt-1', badge: 'VERIFIED PARTNER', name: 'Trusted Trader I', url: 'https://files.catbox.moe/cspqmx.png', note: '100% Mug-Free & Verified by AlleyCat0101' },
   { id: 'tt-2', badge: 'VERIFIED PARTNER', name: 'Trusted Trader II', url: 'https://files.catbox.moe/gnupi1.png', note: '100% Mug-Free & Verified by AlleyCat0101' }
 ];
 
-let memoryCreations = [...DEFAULT_CREATIONS];
+const memoryStore = {
+  alleycat_creations: [...DEFAULT_CREATIONS],
+  alleycat_traders: [...DEFAULT_TRADERS]
+};
+
 let cachedPlaque = null;
 const finalPlaqueCache = new Map();
 
@@ -49,10 +53,10 @@ function escapeHtml(str) {
   }[c]));
 }
 
-async function getCreations() {
+async function getList(key, fallback) {
   if (UPSTASH_URL && UPSTASH_TOKEN) {
     try {
-      const res = await fetch(`${UPSTASH_URL}/get/alleycat_creations`, {
+      const res = await fetch(`${UPSTASH_URL}/get/${key}`, {
         headers: { Authorization: `Bearer ${UPSTASH_TOKEN}` }
       });
       const data = await res.json();
@@ -60,19 +64,19 @@ async function getCreations() {
         const parsed = JSON.parse(data.result);
         if (Array.isArray(parsed) && parsed.length > 0) return parsed;
       }
-      await saveCreations(DEFAULT_CREATIONS);
-      return DEFAULT_CREATIONS;
+      await saveList(key, fallback);
+      return fallback;
     } catch (e) {
-      console.error('Upstash read fallback:', e.message);
+      console.error(`Upstash read fallback (${key}):`, e.message);
     }
   }
-  return memoryCreations;
+  return memoryStore[key];
 }
 
-async function saveCreations(list) {
-  memoryCreations = list;
+async function saveList(key, list) {
+  memoryStore[key] = list;
   if (UPSTASH_URL && UPSTASH_TOKEN) {
-    await fetch(`${UPSTASH_URL}/set/alleycat_creations`, {
+    await fetch(`${UPSTASH_URL}/set/${key}`, {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${UPSTASH_TOKEN}`,
@@ -96,7 +100,7 @@ async function buildPlaqueBuffer(file) {
     const rawPlaque = await fetchBuffer(PLAQUE_URL);
     cachedPlaque = await sharp(rawPlaque)
       .trim()
-      .resize({ width: 520, height: 122, fit: 'fill' })
+      .resize({ width: 560, height: 132, fit: 'fill' })
       .png()
       .toBuffer();
   }
@@ -104,13 +108,13 @@ async function buildPlaqueBuffer(file) {
   const rawText = await fetchBuffer(`https://files.catbox.moe/${file}`);
   const textOverlay = await sharp(rawText)
     .trim()
-    .resize({ width: 350, height: 86, fit: 'inside' })
+    .resize({ width: 415, height: 98, fit: 'inside' })
     .png()
     .toBuffer();
 
   const output = await sharp(cachedPlaque)
     .composite([{ input: textOverlay, gravity: 'center' }])
-    .webp({ quality: 86 })
+    .webp({ quality: 88 })
     .toBuffer();
 
   finalPlaqueCache.set(file, output);
@@ -125,7 +129,6 @@ app.get('/plaque', async (req, res) => {
     if (!/^[a-zA-Z0-9_-]+\.(webp|png)$/.test(file)) {
       return res.status(400).send('Invalid text asset filename');
     }
-
     const output = await buildPlaqueBuffer(file);
     res.set({
       'Content-Type': 'image/webp',
@@ -256,7 +259,7 @@ function renderShell({ title, eyebrow, heading, subtitle, bodyHtml }) {
 }
 
 app.get('/latest-creations', async (req, res) => {
-  const creations = await getCreations();
+  const creations = await getList('alleycat_creations', DEFAULT_CREATIONS);
   const cardsHtml = creations.map((item) => `
     <article class="card">
       <img src="${escapeHtml(item.url)}" alt="${escapeHtml(item.title)}" loading="lazy" />
@@ -274,13 +277,14 @@ app.get('/latest-creations', async (req, res) => {
   }));
 });
 
-app.get('/trusted-traders', (req, res) => {
-  const cardsHtml = TRUSTED_TRADERS.map((trader) => `
+app.get('/trusted-traders', async (req, res) => {
+  const traders = await getList('alleycat_traders', DEFAULT_TRADERS);
+  const cardsHtml = traders.map((trader) => `
     <article class="card">
       <img src="${escapeHtml(trader.url)}" alt="${escapeHtml(trader.name)}" loading="lazy" />
-      <div class="card-badge">${escapeHtml(trader.badge)}</div>
+      <div class="card-badge">${escapeHtml(trader.badge || 'VERIFIED PARTNER')}</div>
       <h3>${escapeHtml(trader.name)}</h3>
-      <p>${escapeHtml(trader.note)}</p>
+      <p>${escapeHtml(trader.note || '100% Mug-Free & Verified by AlleyCat0101')}</p>
     </article>
   `).join('');
 
@@ -294,13 +298,15 @@ app.get('/trusted-traders', (req, res) => {
 });
 
 app.get('/admin', async (req, res) => {
-  const creations = await getCreations();
+  const creations = await getList('alleycat_creations', DEFAULT_CREATIONS);
+  const traders = await getList('alleycat_traders', DEFAULT_TRADERS);
+
   res.send(`<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>AlleyCat0101 — Creations Manager</title>
+  <title>AlleyCat0101 — Hub Manager</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body { background: #0d0306; color: #fce7eb; font-family: Arial, Helvetica, sans-serif; padding: 24px 14px 48px; }
@@ -308,7 +314,7 @@ app.get('/admin', async (req, res) => {
     h1 { font-family: Georgia, serif; color: #ffd7c2; font-size: 24px; margin-bottom: 6px; text-align: center; }
     p.sub { text-align: center; color: #d8a6b0; font-size: 13px; margin-bottom: 18px; }
     label { display: block; font-size: 12px; font-weight: bold; color: #f3b59b; margin: 12px 0 6px; }
-    input[type="text"], input[type="password"], input[type="file"] {
+    select, input[type="text"], input[type="password"], input[type="file"] {
       width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid #d48c70;
       background: #100205; color: #ffffff; font-size: 14px;
     }
@@ -318,7 +324,7 @@ app.get('/admin', async (req, res) => {
     }
     .status { margin-top: 12px; text-align: center; font-size: 13px; color: #86efac; }
     .err { color: #fda4af; }
-    .list { margin-top: 26px; border-top: 1px solid rgba(212,140,112,0.3); padding-top: 18px; }
+    .list { margin-top: 24px; border-top: 1px solid rgba(212,140,112,0.3); padding-top: 16px; }
     .item { display: flex; align-items: center; justify-content: space-between; gap: 10px; background: #120206; border: 1px solid rgba(212,140,112,0.4); border-radius: 10px; padding: 8px 12px; margin-bottom: 10px; }
     .item img { width: 64px; height: 42px; object-fit: cover; border-radius: 6px; }
     .item-title { flex: 1; font-size: 13px; color: #ffd7c2; }
@@ -327,30 +333,65 @@ app.get('/admin', async (req, res) => {
 </head>
 <body>
   <div class="box">
-    <h1>AlleyCat0101 Creations Upload</h1>
-    <p class="sub">Upload a new creation directly from your device or paste a Catbox link.</p>
+    <h1>AlleyCat0101 Hub Manager</h1>
+    <p class="sub">Add new artwork to Latest Creations or add partners to Trusted Traders.</p>
+
     <label>Dashboard Password</label>
     <input type="password" id="pw" placeholder="Enter password" />
-    <label>Creation Title</label>
+
+    <label>Target Page</label>
+    <select id="section" onchange="toggleNote()">
+      <option value="creations">Latest Creations (/latest-creations)</option>
+      <option value="traders">Trusted Traders (/trusted-traders)</option>
+    </select>
+
+    <label id="titleLabel">Creation Title</label>
     <input type="text" id="title" placeholder="e.g., Custom Animated Signature" />
+
+    <div id="noteWrap" style="display:none;">
+      <label>Trader Note / Description</label>
+      <input type="text" id="note" placeholder="e.g., 100% Mug-Free & Verified by AlleyCat0101" />
+    </div>
+
     <label>Option A: Choose Image / GIF from Device</label>
     <input type="file" id="fileInput" accept="image/*" />
+
     <label>Option B: Or Paste Direct Image URL (Catbox / ImgBB)</label>
     <input type="text" id="urlInput" placeholder="https://files.catbox.moe/..." />
-    <button onclick="publishItem()">Publish to Latest Creations</button>
+
+    <button onclick="publishItem()">Publish Now</button>
     <div id="status" class="status"></div>
+
     <div class="list">
-      <label style="margin-bottom:10px;">Published Creations (${creations.length})</label>
+      <label style="margin-bottom:10px;">Latest Creations (${creations.length})</label>
       ${creations.map((c) => `
         <div class="item">
           <img src="${escapeHtml(c.url)}" alt="" />
           <div class="item-title">${escapeHtml(c.title)}</div>
-          <button class="del-btn" onclick="deleteItem('${escapeHtml(c.id)}')">Delete</button>
+          <button class="del-btn" onclick="deleteItem('creations','${escapeHtml(c.id)}')">Delete</button>
+        </div>
+      `).join('')}
+    </div>
+
+    <div class="list">
+      <label style="margin-bottom:10px;">Trusted Traders (${traders.length})</label>
+      ${traders.map((t) => `
+        <div class="item">
+          <img src="${escapeHtml(t.url)}" alt="" />
+          <div class="item-title">${escapeHtml(t.name)}</div>
+          <button class="del-btn" onclick="deleteItem('traders','${escapeHtml(t.id)}')">Delete</button>
         </div>
       `).join('')}
     </div>
   </div>
+
   <script>
+    function toggleNote() {
+      const sec = document.getElementById('section').value;
+      document.getElementById('noteWrap').style.display = sec === 'traders' ? 'block' : 'none';
+      document.getElementById('titleLabel').textContent = sec === 'traders' ? 'Trader Name & ID' : 'Creation Title';
+    }
+
     async function uploadToCatbox(file) {
       const fd = new FormData();
       fd.append('reqtype', 'fileupload');
@@ -361,15 +402,19 @@ app.get('/admin', async (req, res) => {
       if (!link.startsWith('https://')) throw new Error('Invalid Catbox response');
       return link;
     }
+
     async function publishItem() {
       const status = document.getElementById('status');
       status.className = 'status';
       status.textContent = 'Uploading & saving...';
       try {
         const password = document.getElementById('pw').value.trim();
-        const title = document.getElementById('title').value.trim() || 'New Creation';
+        const section = document.getElementById('section').value;
+        const title = document.getElementById('title').value.trim() || (section === 'traders' ? 'Verified Trader' : 'New Creation');
+        const note = document.getElementById('note').value.trim() || '100% Mug-Free & Verified by AlleyCat0101';
         const file = document.getElementById('fileInput').files[0];
         let imageUrl = document.getElementById('urlInput').value.trim();
+
         if (file) {
           try {
             imageUrl = await uploadToCatbox(file);
@@ -383,13 +428,15 @@ app.get('/admin', async (req, res) => {
           }
         }
         if (!imageUrl) throw new Error('Please choose a file or paste an image URL.');
-        const res = await fetch('/api/creations', {
+
+        const res = await fetch('/api/' + section, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ password, title, url: imageUrl })
+          body: JSON.stringify({ password, title, note, url: imageUrl })
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || 'Failed to save');
+
         status.textContent = 'Published! Reloading...';
         setTimeout(() => location.reload(), 700);
       } catch (err) {
@@ -397,7 +444,8 @@ app.get('/admin', async (req, res) => {
         status.textContent = err.message;
       }
     }
-    async function deleteItem(id) {
+
+    async function deleteItem(section, id) {
       const password = document.getElementById('pw').value.trim();
       const status = document.getElementById('status');
       if (!password) {
@@ -405,7 +453,7 @@ app.get('/admin', async (req, res) => {
         status.textContent = 'Enter your password above before deleting.';
         return;
       }
-      const res = await fetch('/api/creations/' + encodeURIComponent(id), {
+      const res = await fetch('/api/' + section + '/' + encodeURIComponent(id), {
         method: 'DELETE',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ password })
@@ -427,31 +475,43 @@ app.post('/api/creations', async (req, res) => {
   const { password, title, url } = req.body || {};
   if (password !== ADMIN_PASSWORD) return res.status(401).json({ error: 'Wrong password' });
   if (!url) return res.status(400).json({ error: 'Image URL is required' });
-  const list = await getCreations();
+  const list = await getList('alleycat_creations', DEFAULT_CREATIONS);
   const entry = {
     id: 'c-' + Date.now(),
     title: String(title || 'New Creation').slice(0, 80),
     url: String(url),
     createdAt: new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
   };
-  await saveCreations([entry, ...list]);
+  await saveList('alleycat_creations', [entry, ...list]);
   res.json({ ok: true });
 });
 
 app.delete('/api/creations/:id', async (req, res) => {
   const { password } = req.body || {};
   if (password !== ADMIN_PASSWORD) return res.status(401).json({ error: 'Wrong password' });
-  const list = await getCreations();
-  await saveCreations(list.filter((item) => item.id !== req.params.id));
+  const list = await getList('alleycat_creations', DEFAULT_CREATIONS);
+  await saveList('alleycat_creations', list.filter((item) => item.id !== req.params.id));
   res.json({ ok: true });
 });
 
-app.get('/', (req, res) => res.redirect('/latest-creations'));
-
-// Pre-warm all 6 plaques into RAM on boot so zero Catbox fetches happen during page loads
-Promise.all(PLAQUE_FILES.map((f) => buildPlaqueBuffer(f).catch(() => null)))
-  .then(() => console.log('All 6 plaques pre-warmed in RAM'));
-
-app.listen(PORT, () => {
-  console.log(`AlleyCat0101 Hub running on port ${PORT}`);
+app.post('/api/traders', async (req, res) => {
+  const { password, title, note, url } = req.body || {};
+  if (password !== ADMIN_PASSWORD) return res.status(401).json({ error: 'Wrong password' });
+  if (!url) return res.status(400).json({ error: 'Image URL is required' });
+  const list = await getList('alleycat_traders', DEFAULT_TRADERS);
+  const entry = {
+    id: 'tt-' + Date.now(),
+    badge: 'VERIFIED PARTNER',
+    name: String(title || 'Verified Trader').slice(0, 80),
+    note: String(note || '100% Mug-Free & Verified by AlleyCat0101').slice(0, 140),
+    url: String(url)
+  };
+  await saveList('alleycat_traders', [entry, ...list]);
+  res.json({ ok: true });
 });
+
+app.delete('/api/traders/:id', async (req, res) => {
+  const { password } = req.body || {};
+  if (password !== ADMIN_PASSWORD) return res.status(401).json({ error: 'Wrong password' });
+  const list = await getList('alleycat_traders', DEFAULT_TRADERS);
+  await saveList('alleycat_traders', list.filter((item) => item.id !== req.params.id)
