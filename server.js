@@ -48,11 +48,34 @@ async function getCounterBase() {
   const response = await fetch(COUNTER_BG_URL, { headers: { 'User-Agent': 'Mozilla/5.0' } });
   if (!response.ok) throw new Error('Failed to fetch counter base (' + response.status + ')');
   const rawBuffer = Buffer.from(await response.arrayBuffer());
-  const resizedBuffer = await sharp(rawBuffer).resize({ width: 700, withoutEnlargement: true }).toBuffer();
-  const meta = await sharp(resizedBuffer).metadata();
-  cachedCounterBase = { buffer: resizedBuffer, width: meta.width, height: meta.height };
+
+  // Resize and remove light/white outer background pixels so the counter blends cleanly on Torn
+  const { data, info } = await sharp(rawBuffer)
+    .resize({ width: 700, withoutEnlargement: true })
+    .ensureAlpha()
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+
+  for (let i = 0; i < data.length; i += 4) {
+    const r = data[i], g = data[i + 1], b = data[i + 2];
+    const minC = Math.min(r, g, b);
+    const maxC = Math.max(r, g, b);
+    // Neutral bright white/light-grey outer pixels become transparent
+    if (minC > 215 && (maxC - minC) < 18) {
+      data[i + 3] = 0;
+    } else if (minC > 185 && (maxC - minC) < 18) {
+      data[i + 3] = Math.round(((215 - minC) / 30) * 255);
+    }
+  }
+
+  const cleanBuffer = await sharp(data, {
+    raw: { width: info.width, height: info.height, channels: 4 }
+  }).png().toBuffer();
+
+  cachedCounterBase = { buffer: cleanBuffer, width: info.width, height: info.height };
   return cachedCounterBase;
 }
+
 
 async function incrementVisitors() {
   if (UPSTASH_URL && UPSTASH_TOKEN) {
