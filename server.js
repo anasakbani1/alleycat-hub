@@ -55,23 +55,34 @@ async function getCounterBase() {
     .raw()
     .toBuffer({ resolveWithObject: true });
 
-  for (let i = 0; i < data.length; i += 4) {
-    const r = data[i], g = data[i + 1], b = data[i + 2];
-    const minC = Math.min(r, g, b);
-    const maxC = Math.max(r, g, b);
-    // Strip all light-grey / off-white outer background pixels
-    if (minC > 180 && (maxC - minC) < 40) {
-      data[i + 3] = 0;
-    } else if (minC > 155 && (maxC - minC) < 40) {
-      data[i + 3] = Math.round(((180 - minC) / 25) * 255);
+  const w = info.width;
+  const h = info.height;
+  const visited = new Uint8Array(w * h);
+  const stack = [0, w - 1, (h - 1) * w, h * w - 1];
+
+  // Flood-fill only from the 4 outer corners so bright gold highlights inside the frame stay untouched
+  while (stack.length > 0) {
+    const idx = stack.pop();
+    if (idx < 0 || idx >= w * h || visited[idx]) continue;
+    visited[idx] = 1;
+    const p = idx * 4;
+    const r = data[p], g = data[p + 1], b = data[p + 2];
+    if (r > 210 && g > 210 && b > 210) {
+      data[p + 3] = 0;
+      const x = idx % w;
+      const y = (idx - x) / w;
+      if (x > 0) stack.push(idx - 1);
+      if (x < w - 1) stack.push(idx + 1);
+      if (y > 0) stack.push(idx - w);
+      if (y < h - 1) stack.push(idx + w);
     }
   }
 
   const cleanBuffer = await sharp(data, {
-    raw: { width: info.width, height: info.height, channels: 4 }
+    raw: { width: w, height: h, channels: 4 }
   }).png().toBuffer();
 
-  cachedCounterBase = { buffer: cleanBuffer, width: info.width, height: info.height };
+  cachedCounterBase = { buffer: cleanBuffer, width: w, height: h };
   return cachedCounterBase;
 }
 
@@ -132,16 +143,18 @@ app.get('/lucky-counter.webp', async (req, res) => {
     const [base, count] = await Promise.all([getCounterBase(), incrementVisitors()]);
     const digits = String(count).padStart(6, '0').slice(-6).split('');
     const { width, height } = base;
+
+    // Exact center X of each of the 6 crimson boxes and vertical center inside the box interior
     const boxCentersX = [0.161, 0.297, 0.433, 0.568, 0.704, 0.840];
-    const centerY = Math.round(height * 0.775);
-    const fontSize = Math.round(height * 0.34);
+    const baselineY = Math.round(height * 0.855);
+    const fontSize = Math.round(height * 0.31);
 
     const textNodes = boxCentersX.map((rx, idx) => {
       const cx = Math.round(width * rx);
-      return `<g transform="translate(${cx}, ${centerY}) scale(0.84, 1.22)"><text x="0" y="3" text-anchor="middle" dominant-baseline="central" font-family="serif" font-weight="bold" font-size="${fontSize}px" fill="#2b0604" opacity="0.85">${digits[idx]}</text><text x="0" y="0" text-anchor="middle" dominant-baseline="central" font-family="serif" font-weight="bold" font-size="${fontSize}px" fill="url(#roseGold)" stroke="#7a2c1d" stroke-width="1.5">${digits[idx]}</text></g>`;
+      return `<text x="${cx}" y="${baselineY + 3}" text-anchor="middle" font-family="serif" font-weight="bold" font-size="${fontSize}px" fill="#260403" opacity="0.9">${digits[idx]}</text><text x="${cx}" y="${baselineY}" text-anchor="middle" font-family="serif" font-weight="bold" font-size="${fontSize}px" fill="url(#roseGold)" stroke="#6e2416" stroke-width="1.5">${digits[idx]}</text>`;
     }).join('');
 
-    const svgOverlay = `<svg width="${width}" height="${height}" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="roseGold" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stop-color="#fff6f0"/><stop offset="30%" stop-color="#f5baa0"/><stop offset="65%" stop-color="#c86d54"/><stop offset="100%" stop-color="#ffe0d1"/></linearGradient></defs>${textNodes}</svg>`;
+    const svgOverlay = `<svg width="${width}" height="${height}" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="roseGold" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stop-color="#fff7f2"/><stop offset="32%" stop-color="#f5bca3"/><stop offset="68%" stop-color="#c46850"/><stop offset="100%" stop-color="#ffe2d4"/></linearGradient></defs>${textNodes}</svg>`;
 
     const out = await sharp(base.buffer).composite([{ input: Buffer.from(svgOverlay), top: 0, left: 0 }]).webp({ quality: 90 }).toBuffer();
     res.set({
@@ -157,7 +170,6 @@ app.get('/lucky-counter.webp', async (req, res) => {
     res.status(500).send('Counter error');
   }
 });
-
 app.get('/latest-creations', async (req, res) => {
   const list = await getList('alleycat_creations', DEFAULT_CREATIONS);
   const cards = list.map((c) => `<div class="card"><img src="${esc(c.url)}" alt="${esc(c.title)}"><div class="badge">${esc(c.createdAt || 'PORTFOLIO')}</div><h3>${esc(c.title)}</h3></div>`).join('');
