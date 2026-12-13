@@ -1,4 +1,5 @@
 const express = require('express');
+const sharp = require('sharp');
 const app = express();
 const PORT = process.env.PORT || 3000;
 
@@ -8,6 +9,7 @@ app.use(express.urlencoded({ extended: true, limit: '12mb' }));
 const UPSTASH_URL = process.env.UPSTASH_REDIS_REST_URL;
 const UPSTASH_TOKEN = process.env.UPSTASH_REDIS_REST_TOKEN;
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'alleycat2026';
+const COUNTER_BG_URL = 'https://files.catbox.moe/gmanxs.png';
 
 const DEFAULT_CREATIONS = [
   { id: 'init-1', title: 'Signature Showcase I', url: 'https://files.catbox.moe/53yznd.png', createdAt: 'Featured' },
@@ -35,8 +37,35 @@ const memoryStore = {
   alleycat_creations: [...DEFAULT_CREATIONS],
   alleycat_featured: [...DEFAULT_FEATURED],
   alleycat_traders: [...DEFAULT_TRADERS],
-  alleycat_hof: [...DEFAULT_HOF]
+  alleycat_hof: [...DEFAULT_HOF],
+  alleycat_visitors: 0
 };
+
+let cachedCounterBase = null;
+
+async function getCounterBase() {
+  if (cachedCounterBase) return cachedCounterBase;
+  const response = await fetch(COUNTER_BG_URL, { headers: { 'User-Agent': 'Mozilla/5.0' } });
+  if (!response.ok) throw new Error('Failed to fetch counter base (' + response.status + ')');
+  const rawBuffer = Buffer.from(await response.arrayBuffer());
+  const resizedBuffer = await sharp(rawBuffer).resize({ width: 700, withoutEnlargement: true }).toBuffer();
+  const meta = await sharp(resizedBuffer).metadata();
+  cachedCounterBase = { buffer: resizedBuffer, width: meta.width, height: meta.height };
+  return cachedCounterBase;
+}
+
+async function incrementVisitors() {
+  if (UPSTASH_URL && UPSTASH_TOKEN) {
+    const res = await fetch(`${UPSTASH_URL}/incr/alleycat_visitors`, {
+      headers: { Authorization: `Bearer ${UPSTASH_TOKEN}` }
+    });
+    if (!res.ok) throw new Error('Upstash error: ' + res.status);
+    const data = await res.json();
+    return data.result;
+  }
+  memoryStore.alleycat_visitors += 1;
+  return memoryStore.alleycat_visitors;
+}
 
 function esc(str) {
   return String(str || '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -76,6 +105,37 @@ function renderPage(title, eyebrow, heading, subtitle, cardsHtml) {
 }
 
 app.get('/ping', (req, res) => res.status(200).send('OK'));
+
+app.get('/lucky-counter.webp', async (req, res) => {
+  try {
+    const [base, count] = await Promise.all([getCounterBase(), incrementVisitors()]);
+    const digits = String(count).padStart(6, '0').slice(-6).split('');
+    const { width, height } = base;
+    const boxCentersX = [0.161, 0.297, 0.433, 0.568, 0.704, 0.840];
+    const centerY = Math.round(height * 0.742);
+    const fontSize = Math.round(height * 0.30);
+
+    const textNodes = boxCentersX.map((rx, idx) => {
+      const cx = Math.round(width * rx);
+      return `<text x="${cx}" y="${centerY}" text-anchor="middle" dominant-baseline="central" font-family="Georgia,serif" font-weight="bold" font-size="${fontSize}px" fill="#5c1914" stroke="#3a0a07" stroke-width="5" opacity="0.9">${digits[idx]}</text><text x="${cx}" y="${centerY}" text-anchor="middle" dominant-baseline="central" font-family="Georgia,serif" font-weight="bold" font-size="${fontSize}px" fill="url(#roseGold)" stroke="#fff1e8" stroke-width="1.2">${digits[idx]}</text>`;
+    }).join('');
+
+    const svgOverlay = `<svg width="${width}" height="${height}" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="roseGold" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stop-color="#fff4ec"/><stop offset="35%" stop-color="#f2b296"/><stop offset="65%" stop-color="#c9735b"/><stop offset="100%" stop-color="#ffd5c2"/></linearGradient></defs>${textNodes}</svg>`;
+
+    const out = await sharp(base.buffer).composite([{ input: Buffer.from(svgOverlay), top: 0, left: 0 }]).webp({ quality: 90 }).toBuffer();
+    res.set({
+      'Content-Type': 'image/webp',
+      'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0',
+      'Pragma': 'no-cache',
+      'Expires': '0',
+      'Surrogate-Control': 'no-store'
+    });
+    res.send(out);
+  } catch (err) {
+    console.error('Counter error:', err.message);
+    res.status(500).send('Counter error');
+  }
+});
 
 app.get('/latest-creations', async (req, res) => {
   const list = await getList('alleycat_creations', DEFAULT_CREATIONS);
@@ -139,4 +199,10 @@ app.delete('/api/:sec/:id', async (req, res) => {
 });
 
 app.get('/', (req, res) => res.redirect('/latest-creations'));
+
+getCounterBase()
+  .then(() => console.log('Lucky counter base pre-warmed'))
+  .catch((err) => console.error('Counter pre-warm error:', err.message));
+
 app.listen(PORT, () => console.log('AlleyCat0101 Hub running on ' + PORT));
+           
