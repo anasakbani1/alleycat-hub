@@ -1,5 +1,4 @@
 const express = require('express');
-const sharp = require('sharp');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -11,16 +10,6 @@ const UPSTASH_URL = process.env.UPSTASH_REDIS_REST_URL;
 const UPSTASH_TOKEN = process.env.UPSTASH_REDIS_REST_TOKEN;
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'alleycat2026';
 
-const PLAQUE_URL = 'https://files.catbox.moe/bwzxxx.png';
-const PLAQUE_FILES = [
-  '4edjcn.webp',
-  'p89q15.webp',
-  'ofnp89.webp',
-  'c2bnkg.webp',
-  'drzuc4.webp',
-  'kpur4k.webp'
-];
-
 const DEFAULT_CREATIONS = [
   { id: 'init-1', title: 'Signature Showcase I', url: 'https://files.catbox.moe/53yznd.png', createdAt: 'Featured' },
   { id: 'init-2', title: 'Signature Showcase II', url: 'https://files.catbox.moe/31q3ah.png', createdAt: 'Featured' },
@@ -28,6 +17,10 @@ const DEFAULT_CREATIONS = [
   { id: 'init-4', title: 'Signature Showcase III', url: 'https://files.catbox.moe/qncta8.png', createdAt: 'Featured' },
   { id: 'init-5', title: 'Signature Showcase IV', url: 'https://files.catbox.moe/otnhgr.png', createdAt: 'Featured' },
   { id: 'init-6', title: 'Animated Signature II', url: 'https://files.catbox.moe/chuqit.gif', createdAt: 'Animated' }
+];
+
+const DEFAULT_FEATURED = [
+  { id: 'feat-1', badge: 'FEATURED WORK', name: 'AlleyCat0101 Signature Showcase', url: 'https://files.catbox.moe/53yznd.png', note: 'Bespoke Torn City profile artwork & animated banners.' }
 ];
 
 const DEFAULT_TRADERS = [
@@ -41,12 +34,10 @@ const DEFAULT_HOF = [
 
 const memoryStore = {
   alleycat_creations: [...DEFAULT_CREATIONS],
+  alleycat_featured: [...DEFAULT_FEATURED],
   alleycat_traders: [...DEFAULT_TRADERS],
   alleycat_hof: [...DEFAULT_HOF]
 };
-
-let cachedPlaque = null;
-const finalPlaqueCache = new Map();
 
 function esc(str) {
   return String(str || '').replace(/[&<>"']/g, (c) => ({
@@ -92,91 +83,6 @@ async function saveList(key, list) {
   }
 }
 
-async function fetchBuffer(url) {
-  const res = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0' } });
-  if (!res.ok) throw new Error(`Fetch failed (${res.status}) for ${url}`);
-  return Buffer.from(await res.arrayBuffer());
-}
-
-async function getLightRosePlaque() {
-  if (cachedPlaque) return cachedPlaque;
-  const rawPlaque = await fetchBuffer(PLAQUE_URL);
-  const trimmed = await sharp(rawPlaque).trim().toBuffer();
-  const meta = await sharp(trimmed).metadata();
-  const cropHeight = Math.max(10, Math.round(meta.height * 0.72));
-
-  // Normalize luminance first so dark crimson becomes bright #d48a97 rose instead of staying dark maroon
-  cachedPlaque = await sharp(trimmed)
-    .extract({ left: 0, top: 0, width: meta.width, height: cropHeight })
-    .resize({ width: 560, height: 112, fit: 'fill' })
-    .grayscale()
-    .linear(1.6, 85)
-    .tint('#d48a97')
-    .png()
-    .toBuffer();
-
-  return cachedPlaque;
-}
-
-async function buildPlaqueBuffer(file, customTitle) {
-  const cacheKey = customTitle ? `title:${customTitle}` : `file:${file}`;
-  if (finalPlaqueCache.has(cacheKey)) return finalPlaqueCache.get(cacheKey);
-
-  const base = await getLightRosePlaque();
-  let textOverlay;
-
-  if (customTitle) {
-    const safeTitle = esc(customTitle);
-    const svg = `<svg width="360" height="72" xmlns="http://www.w3.org/2000/svg">
-      <text x="180" y="34" text-anchor="middle" font-family="Georgia,serif" font-style="italic" font-weight="bold" font-size="31" fill="#3d0814" stroke="#fff3c4" stroke-width="1.2">${safeTitle}</text>
-      <text x="180" y="57" text-anchor="middle" font-family="Georgia,serif" font-style="italic" font-weight="bold" font-size="14" fill="#3d0814">~ Click Here ~</text>
-    </svg>`;
-    textOverlay = await sharp(Buffer.from(svg)).png().toBuffer();
-  } else {
-    const rawText = await fetchBuffer(`https://files.catbox.moe/${file}`);
-    textOverlay = await sharp(rawText)
-      .trim()
-      .resize({ width: 350, height: 68, fit: 'inside' })
-      .modulate({ brightness: 1.25, saturation: 1.3 })
-      .sharpen()
-      .png()
-      .toBuffer();
-  }
-
-  const tMeta = await sharp(textOverlay).metadata();
-  const left = Math.max(0, Math.round((560 - tMeta.width) / 2));
-  const top = Math.max(0, Math.round((112 - tMeta.height) / 2));
-
-  const output = await sharp(base)
-    .composite([{ input: textOverlay, left, top }])
-    .webp({ quality: 92 })
-    .toBuffer();
-
-  finalPlaqueCache.set(cacheKey, output);
-  return output;
-}
-
-app.get('/ping', (req, res) => res.status(200).send('OK'));
-
-app.get('/plaque', async (req, res) => {
-  try {
-    const title = String(req.query.title || '').trim().slice(0, 32);
-    const file = String(req.query.text || '').trim();
-    if (!title && !/^[a-zA-Z0-9_-]+\.(webp|png)$/.test(file)) {
-      return res.status(400).send('Invalid plaque parameters');
-    }
-    const output = await buildPlaqueBuffer(file, title);
-    res.set({
-      'Content-Type': 'image/webp',
-      'Cache-Control': 'public, max-age=604800, immutable'
-    });
-    res.send(output);
-  } catch (err) {
-    console.error('Plaque error:', err.message);
-    res.status(500).send('Plaque generation error: ' + err.message);
-  }
-});
-
 function renderPage(title, eyebrow, heading, subtitle, cardsHtml) {
   return [
     '<!DOCTYPE html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">',
@@ -205,12 +111,22 @@ function renderPage(title, eyebrow, heading, subtitle, cardsHtml) {
   ].join('');
 }
 
+app.get('/ping', (req, res) => res.status(200).send('OK'));
+
 app.get('/latest-creations', async (req, res) => {
   const list = await getList('alleycat_creations', DEFAULT_CREATIONS);
   const cards = list.map((c) =>
     `<div class="card"><img src="${esc(c.url)}" alt="${esc(c.title)}"><div class="badge">${esc(c.createdAt || 'PORTFOLIO')}</div><h3>${esc(c.title)}</h3></div>`
   ).join('');
   res.send(renderPage('AlleyCat0101 - Latest Creations', 'ALLEY CAT LUCKY DESIGN', 'Latest Creations', 'Custom Torn City profile signatures and gothic-luxury artwork by AlleyCat0101.', cards));
+});
+
+app.get('/featured-creations', async (req, res) => {
+  const list = await getList('alleycat_featured', DEFAULT_FEATURED);
+  const cards = list.map((f) =>
+    `<div class="card"><img src="${esc(f.url)}" alt="${esc(f.name)}"><div class="badge">${esc(f.badge || 'FEATURED CREATION')}</div><h3>${esc(f.name)}</h3><p>${esc(f.note || '')}</p></div>`
+  ).join('');
+  res.send(renderPage('AlleyCat0101 - Featured Creations By', 'SIGNATURE SHOWCASE', 'Featured Creations By AlleyCat0101', 'Highlighted custom designs, banners, and commissioned artwork created for Torn City players.', cards));
 });
 
 app.get('/trusted-traders', async (req, res) => {
@@ -231,6 +147,7 @@ app.get('/hall-of-fame', async (req, res) => {
 
 app.get('/admin', async (req, res) => {
   const creations = await getList('alleycat_creations', DEFAULT_CREATIONS);
+  const featured = await getList('alleycat_featured', DEFAULT_FEATURED);
   const traders = await getList('alleycat_traders', DEFAULT_TRADERS);
   const hof = await getList('alleycat_hof', DEFAULT_HOF);
 
@@ -258,13 +175,14 @@ app.get('/admin', async (req, res) => {
     '</style></head><body><div class="box">',
     '<h1>AlleyCat0101 Hub Manager</h1>',
     '<label>Password</label><input type="password" id="pw" placeholder="Enter password">',
-    '<label>Target Page</label><select id="sec"><option value="creations">Latest Creations</option><option value="traders">Trusted Traders</option><option value="hof">Hall of Fame</option></select>',
-    '<label>Title / Name</label><input type="text" id="title" placeholder="Title or Name">',
+    '<label>Target Page</label><select id="sec"><option value="creations">Latest Creations</option><option value="featured">Featured Creations By</option><option value="traders">Trusted Traders</option><option value="hof">Hall of Fame</option></select>',
+    '<label>Title / Client Name</label><input type="text" id="title" placeholder="Title or Client Name">',
     '<label>Note / Caption</label><input type="text" id="note" placeholder="Optional caption or note">',
     '<label>Choose Image / GIF</label><input type="file" id="file" accept="image/*">',
     '<label>Or Direct Image URL</label><input type="text" id="url" placeholder="https://files.catbox.moe/...">',
     '<button onclick="pub()">Publish Now</button><div id="st" class="st"></div>',
     `<div class="list"><label>Latest Creations (${creations.length})</label>${renderRows('creations', creations, 'title')}</div>`,
+    `<div class="list"><label>Featured Creations By (${featured.length})</label>${renderRows('featured', featured, 'name')}</div>`,
     `<div class="list"><label>Trusted Traders (${traders.length})</label>${renderRows('traders', traders, 'name')}</div>`,
     `<div class="list"><label>Hall of Fame (${hof.length})</label>${renderRows('hof', hof, 'name')}</div>`,
     '</div><script>',
@@ -302,6 +220,7 @@ app.post('/api/:sec', async (req, res) => {
   if (!url) return res.status(400).json({ error: 'Image URL required' });
   const map = {
     creations: ['alleycat_creations', DEFAULT_CREATIONS, { id: 'c-' + Date.now(), title: String(title || 'New Creation').slice(0, 80), url: String(url), createdAt: 'New' }],
+    featured: ['alleycat_featured', DEFAULT_FEATURED, { id: 'feat-' + Date.now(), badge: 'FEATURED WORK', name: String(title || 'Featured Creation').slice(0, 80), note: String(note || '').slice(0, 140), url: String(url) }],
     traders: ['alleycat_traders', DEFAULT_TRADERS, { id: 'tt-' + Date.now(), badge: 'VERIFIED PARTNER', name: String(title || 'Verified Trader').slice(0, 80), note: String(note || '100% Mug-Free & Verified by AlleyCat0101').slice(0, 140), url: String(url) }],
     hof: ['alleycat_hof', DEFAULT_HOF, { id: 'hof-' + Date.now(), badge: 'HALL OF FAME', name: String(title || 'Milestone').slice(0, 80), note: String(note || '').slice(0, 140), url: String(url) }]
   };
@@ -317,6 +236,7 @@ app.delete('/api/:sec/:id', async (req, res) => {
   if (password !== ADMIN_PASSWORD) return res.status(401).json({ error: 'Wrong password' });
   const map = {
     creations: ['alleycat_creations', DEFAULT_CREATIONS],
+    featured: ['alleycat_featured', DEFAULT_FEATURED],
     traders: ['alleycat_traders', DEFAULT_TRADERS],
     hof: ['alleycat_hof', DEFAULT_HOF]
   };
@@ -329,10 +249,5 @@ app.delete('/api/:sec/:id', async (req, res) => {
 
 app.get('/', (req, res) => res.redirect('/latest-creations'));
 
-Promise.all([
-  ...PLAQUE_FILES.map((f) => buildPlaqueBuffer(f, '').catch(() => null)),
-  buildPlaqueBuffer('', 'Hall of Fame').catch(() => null)
-]).then(() => console.log('All 7 plaques ready'));
-
-app.listen(PORT, () => console.log('Server running on ' + PORT));
-  
+app.listen(PORT, () => console.log('AlleyCat0101 Hub running on ' + PORT));
+    
