@@ -42,7 +42,7 @@ const memoryStore = {
 };
 
 let cachedCounterBase = null;
-}
+
 async function getCounterBase() {
   if (cachedCounterBase) return cachedCounterBase;
   const response = await fetch(COUNTER_BG_URL, { headers: { 'User-Agent': 'Mozilla/5.0' } });
@@ -59,7 +59,6 @@ async function getCounterBase() {
     const r = data[i], g = data[i + 1], b = data[i + 2];
     const minC = Math.min(r, g, b);
     const maxC = Math.max(r, g, b);
-    // Strip light-grey and off-white outer background pixels
     if (minC > 195 && (maxC - minC) < 25) {
       data[i + 3] = 0;
     } else if (minC > 170 && (maxC - minC) < 25) {
@@ -74,17 +73,6 @@ async function getCounterBase() {
   cachedCounterBase = { buffer: cleanBuffer, width: info.width, height: info.height };
   return cachedCounterBase;
 }
-
-
-
-  const cleanBuffer = await sharp(data, {
-    raw: { width: info.width, height: info.height, channels: 4 }
-  }).png().toBuffer();
-
-  cachedCounterBase = { buffer: cleanBuffer, width: info.width, height: info.height };
-  return cachedCounterBase;
-}
-
 
 async function incrementVisitors() {
   if (UPSTASH_URL && UPSTASH_TOKEN) {
@@ -237,4 +225,4 @@ getCounterBase()
   .catch((err) => console.error('Counter pre-warm error:', err.message));
 
 app.listen(PORT, () => console.log('AlleyCat0101 Hub running on ' + PORT));
-           
+                                                    
