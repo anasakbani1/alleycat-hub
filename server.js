@@ -127,7 +127,6 @@ function renderPage(title, eyebrow, heading, subtitle, cardsHtml) {
 }
 
 app.get('/ping', (req, res) => res.status(200).send('OK'));
-
 app.get('/lucky-counter.webp', async (req, res) => {
   try {
     const [base, count] = await Promise.all([getCounterBase(), incrementVisitors()]);
@@ -135,14 +134,14 @@ app.get('/lucky-counter.webp', async (req, res) => {
     const { width, height } = base;
     const boxCentersX = [0.161, 0.297, 0.433, 0.568, 0.704, 0.840];
     const centerY = Math.round(height * 0.775);
-    const fontSize = Math.round(height * 0.33);
+    const fontSize = Math.round(height * 0.34);
 
     const textNodes = boxCentersX.map((rx, idx) => {
       const cx = Math.round(width * rx);
-      return `<text x="${cx}" y="${centerY}" text-anchor="middle" dominant-baseline="central" font-family="Georgia,serif" font-weight="bold" font-size="${fontSize}px" fill="#5c1914" stroke="#3a0a07" stroke-width="5" opacity="0.9">${digits[idx]}</text><text x="${cx}" y="${centerY}" text-anchor="middle" dominant-baseline="central" font-family="Georgia,serif" font-weight="bold" font-size="${fontSize}px" fill="url(#roseGold)" stroke="#fff1e8" stroke-width="1.2">${digits[idx]}</text>`;
+      return `<g transform="translate(${cx}, ${centerY}) scale(0.84, 1.22)"><text x="0" y="3" text-anchor="middle" dominant-baseline="central" font-family="serif" font-weight="bold" font-size="${fontSize}px" fill="#2b0604" opacity="0.85">${digits[idx]}</text><text x="0" y="0" text-anchor="middle" dominant-baseline="central" font-family="serif" font-weight="bold" font-size="${fontSize}px" fill="url(#roseGold)" stroke="#7a2c1d" stroke-width="1.5">${digits[idx]}</text></g>`;
     }).join('');
 
-    const svgOverlay = `<svg width="${width}" height="${height}" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="roseGold" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stop-color="#fff4ec"/><stop offset="35%" stop-color="#f2b296"/><stop offset="65%" stop-color="#c9735b"/><stop offset="100%" stop-color="#ffd5c2"/></linearGradient></defs>${textNodes}</svg>`;
+    const svgOverlay = `<svg width="${width}" height="${height}" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="roseGold" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stop-color="#fff6f0"/><stop offset="30%" stop-color="#f5baa0"/><stop offset="65%" stop-color="#c86d54"/><stop offset="100%" stop-color="#ffe0d1"/></linearGradient></defs>${textNodes}</svg>`;
 
     const out = await sharp(base.buffer).composite([{ input: Buffer.from(svgOverlay), top: 0, left: 0 }]).webp({ quality: 90 }).toBuffer();
     res.set({
