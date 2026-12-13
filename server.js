@@ -59,10 +59,11 @@ async function getCounterBase() {
     const r = data[i], g = data[i + 1], b = data[i + 2];
     const minC = Math.min(r, g, b);
     const maxC = Math.max(r, g, b);
-    if (minC > 195 && (maxC - minC) < 25) {
+    // Strip all light-grey / off-white outer background pixels
+    if (minC > 180 && (maxC - minC) < 40) {
       data[i + 3] = 0;
-    } else if (minC > 170 && (maxC - minC) < 25) {
-      data[i + 3] = Math.round(((195 - minC) / 25) * 255);
+    } else if (minC > 155 && (maxC - minC) < 40) {
+      data[i + 3] = Math.round(((180 - minC) / 25) * 255);
     }
   }
 
@@ -73,6 +74,7 @@ async function getCounterBase() {
   cachedCounterBase = { buffer: cleanBuffer, width: info.width, height: info.height };
   return cachedCounterBase;
 }
+
 
 async function incrementVisitors() {
   if (UPSTASH_URL && UPSTASH_TOKEN) {
