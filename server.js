@@ -1,5 +1,4 @@
 const express = require('express');
-
 const app = express();
 const PORT = process.env.PORT || 3000;
 
@@ -40,21 +39,13 @@ const memoryStore = {
 };
 
 function esc(str) {
-  return String(str || '').replace(/[&<>"']/g, (c) => ({
-    '&': '&amp;',
-    '<': '&lt;',
-    '>': '&gt;',
-    '"': '&quot;',
-    "'": '&#39;'
-  }[c]));
+  return String(str || '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
 async function getList(key, fallback) {
   if (UPSTASH_URL && UPSTASH_TOKEN) {
     try {
-      const res = await fetch(`${UPSTASH_URL}/get/${key}`, {
-        headers: { Authorization: `Bearer ${UPSTASH_TOKEN}` }
-      });
+      const res = await fetch(`${UPSTASH_URL}/get/${key}`, { headers: { Authorization: `Bearer ${UPSTASH_TOKEN}` } });
       const data = await res.json();
       if (data && data.result) {
         const parsed = JSON.parse(data.result);
@@ -74,74 +65,39 @@ async function saveList(key, list) {
   if (UPSTASH_URL && UPSTASH_TOKEN) {
     await fetch(`${UPSTASH_URL}/set/${key}`, {
       method: 'POST',
-      headers: {
-        Authorization: `Bearer ${UPSTASH_TOKEN}`,
-        'Content-Type': 'application/json'
-      },
+      headers: { Authorization: `Bearer ${UPSTASH_TOKEN}`, 'Content-Type': 'application/json' },
       body: JSON.stringify(list)
     });
   }
 }
 
 function renderPage(title, eyebrow, heading, subtitle, cardsHtml) {
-  return [
-    '<!DOCTYPE html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">',
-    `<title>${esc(title)}</title>`,
-    '<style>',
-    '*{box-sizing:border-box;margin:0;padding:0}',
-    'body{min-height:100vh;background:#0d0306;color:#fce7eb;font-family:Georgia,serif;padding:24px 14px 48px}',
-    '.wrap{max-width:900px;margin:0 auto}',
-    '.hero{background:linear-gradient(160deg,#24050d,#130206);border:2px solid #d48c70;border-radius:16px;padding:24px 18px;text-align:center;margin-bottom:22px}',
-    '.eye{display:inline-block;font:bold 11px Arial,sans-serif;letter-spacing:2px;color:#f3b59b;border:1px solid #d48c70;padding:4px 12px;border-radius:99px;margin-bottom:10px}',
-    'h1{font-size:30px;color:#ffd7c2;margin-bottom:8px}',
-    '.sub{max-width:580px;margin:0 auto;font-size:14px;line-height:1.5;color:#e5b8c0}',
-    '.btns{margin-top:16px;display:flex;flex-wrap:wrap;justify-content:center;gap:10px}',
-    '.btn{padding:8px 16px;border-radius:99px;border:1px solid #d48c70;background:#2b0510;color:#ffd7c2;text-decoration:none;font:bold 12px Arial,sans-serif}',
-    '.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:18px}',
-    '.card{background:#180308;border:1.5px solid #d48c70;border-radius:14px;padding:14px;text-align:center}',
-    '.card img{width:100%;height:auto;border-radius:10px;display:block;margin:0 auto 10px}',
-    '.badge{display:inline-block;font:bold 10px Arial,sans-serif;letter-spacing:1.2px;color:#f3b59b;background:rgba(212,140,112,0.15);padding:3px 10px;border-radius:99px;margin-bottom:6px}',
-    '.card h3{font-size:16px;color:#ffd7c2;margin-bottom:4px}',
-    '.card p{font-size:12.5px;color:#d8a6b0}',
-    '</style></head><body><div class="wrap">',
-    `<div class="hero"><div class="eye">${esc(eyebrow)}</div><h1>${esc(heading)}</h1><p class="sub">${esc(subtitle)}</p>`,
-    '<div class="btns"><a class="btn" href="https://www.torn.com/profiles.php?XID=4382051" target="_blank">AlleyCat0101 Profile</a>',
-    '<a class="btn" href="https://www.torn.com/forums.php#/p=threads&f=23&t=16614507&b=0&a=0" target="_blank">Commission Design</a></div></div>',
-    `<div class="grid">${cardsHtml}</div></div></body></html>`
-  ].join('');
+  return `<!DOCTYPE html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title><style>*{box-sizing:border-box;margin:0;padding:0}body{min-height:100vh;background:#0d0306;color:#fce7eb;font-family:Georgia,serif;padding:24px 14px 48px}.wrap{max-width:900px;margin:0 auto}.hero{background:linear-gradient(160deg,#24050d,#130206);border:2px solid #d48c70;border-radius:16px;padding:24px 18px;text-align:center;margin-bottom:22px}.eye{display:inline-block;font:bold 11px Arial,sans-serif;letter-spacing:2px;color:#f3b59b;border:1px solid #d48c70;padding:4px 12px;border-radius:99px;margin-bottom:10px}h1{font-size:30px;color:#ffd7c2;margin-bottom:8px}.sub{max-width:580px;margin:0 auto;font-size:14px;line-height:1.5;color:#e5b8c0}.btns{margin-top:16px;display:flex;flex-wrap:wrap;justify-content:center;gap:10px}.btn{padding:8px 16px;border-radius:99px;border:1px solid #d48c70;background:#2b0510;color:#ffd7c2;text-decoration:none;font:bold 12px Arial,sans-serif}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:18px}.card{background:#180308;border:1.5px solid #d48c70;border-radius:14px;padding:14px;text-align:center}.card img{width:100%;height:auto;border-radius:10px;display:block;margin:0 auto 10px}.badge{display:inline-block;font:bold 10px Arial,sans-serif;letter-spacing:1.2px;color:#f3b59b;background:rgba(212,140,112,0.15);padding:3px 10px;border-radius:99px;margin-bottom:6px}.card h3{font-size:16px;color:#ffd7c2;margin-bottom:4px}.card p{font-size:12.5px;color:#d8a6b0}</style></head><body><div class="wrap"><div class="hero"><div class="eye">${esc(eyebrow)}</div><h1>${esc(heading)}</h1><p class="sub">${esc(subtitle)}</p><div class="btns"><a class="btn" href="https://www.torn.com/profiles.php?XID=4382051" target="_blank">AlleyCat0101 Profile</a><a class="btn" href="https://www.torn.com/forums.php#/p=threads&f=23&t=16614507&b=0&a=0" target="_blank">Commission Design</a></div></div><div class="grid">${cardsHtml}</div></div></body></html>`;
 }
 
 app.get('/ping', (req, res) => res.status(200).send('OK'));
 
 app.get('/latest-creations', async (req, res) => {
   const list = await getList('alleycat_creations', DEFAULT_CREATIONS);
-  const cards = list.map((c) =>
-    `<div class="card"><img src="${esc(c.url)}" alt="${esc(c.title)}"><div class="badge">${esc(c.createdAt || 'PORTFOLIO')}</div><h3>${esc(c.title)}</h3></div>`
-  ).join('');
+  const cards = list.map((c) => `<div class="card"><img src="${esc(c.url)}" alt="${esc(c.title)}"><div class="badge">${esc(c.createdAt || 'PORTFOLIO')}</div><h3>${esc(c.title)}</h3></div>`).join('');
   res.send(renderPage('AlleyCat0101 - Latest Creations', 'ALLEY CAT LUCKY DESIGN', 'Latest Creations', 'Custom Torn City profile signatures and gothic-luxury artwork by AlleyCat0101.', cards));
 });
 
 app.get('/featured-creations', async (req, res) => {
   const list = await getList('alleycat_featured', DEFAULT_FEATURED);
-  const cards = list.map((f) =>
-    `<div class="card"><img src="${esc(f.url)}" alt="${esc(f.name)}"><div class="badge">${esc(f.badge || 'FEATURED CREATION')}</div><h3>${esc(f.name)}</h3><p>${esc(f.note || '')}</p></div>`
-  ).join('');
+  const cards = list.map((f) => `<div class="card"><img src="${esc(f.url)}" alt="${esc(f.name)}"><div class="badge">${esc(f.badge || 'FEATURED CREATION')}</div><h3>${esc(f.name)}</h3><p>${esc(f.note || '')}</p></div>`).join('');
   res.send(renderPage('AlleyCat0101 - Featured Creations By', 'SIGNATURE SHOWCASE', 'Featured Creations By AlleyCat0101', 'Highlighted custom designs, banners, and commissioned artwork created for Torn City players.', cards));
 });
 
 app.get('/trusted-traders', async (req, res) => {
   const list = await getList('alleycat_traders', DEFAULT_TRADERS);
-  const cards = list.map((t) =>
-    `<div class="card"><img src="${esc(t.url)}" alt="${esc(t.name)}"><div class="badge">${esc(t.badge || 'VERIFIED PARTNER')}</div><h3>${esc(t.name)}</h3><p>${esc(t.note || '')}</p></div>`
-  ).join('');
+  const cards = list.map((t) => `<div class="card"><img src="${esc(t.url)}" alt="${esc(t.name)}"><div class="badge">${esc(t.badge || 'VERIFIED PARTNER')}</div><h3>${esc(t.name)}</h3><p>${esc(t.note || '')}</p></div>`).join('');
   res.send(renderPage('AlleyCat0101 - Trusted Traders', 'VERIFIED PARTNERS', "Alley Cat's Trusted Traders", '100% mug-free Torn City traders vouched for by AlleyCat0101 (#4382051).', cards));
 });
 
 app.get('/hall-of-fame', async (req, res) => {
   const list = await getList('alleycat_hof', DEFAULT_HOF);
-  const cards = list.map((h) =>
-    `<div class="card"><img src="${esc(h.url)}" alt="${esc(h.name)}"><div class="badge">${esc(h.badge || 'HALL OF FAME')}</div><h3>${esc(h.name)}</h3><p>${esc(h.note || '')}</p></div>`
-  ).join('');
+  const cards = list.map((h) => `<div class="card"><img src="${esc(h.url)}" alt="${esc(h.name)}"><div class="badge">${esc(h.badge || 'HALL OF FAME')}</div><h3>${esc(h.name)}</h3><p>${esc(h.note || '')}</p></div>`).join('');
   res.send(renderPage('AlleyCat0101 - Hall of Fame', 'MILESTONES & HONORS', "Alley Cat's Hall of Fame", 'Career milestones, notable commissions, and legendary Torn City moments of AlleyCat0101 (#4382051).', cards));
 });
 
@@ -150,68 +106,8 @@ app.get('/admin', async (req, res) => {
   const featured = await getList('alleycat_featured', DEFAULT_FEATURED);
   const traders = await getList('alleycat_traders', DEFAULT_TRADERS);
   const hof = await getList('alleycat_hof', DEFAULT_HOF);
-
-  const renderRows = (sec, arr, key) => arr.map((item) =>
-    `<div class="item"><img src="${esc(item.url)}"><div class="t">${esc(item[key])}</div><button class="del" onclick="delItem('${sec}','${esc(item.id)}')">Delete</button></div>`
-  ).join('');
-
-  res.send([
-    '<!DOCTYPE html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">',
-    '<title>AlleyCat0101 Hub Manager</title>',
-    '<style>',
-    '*{box-sizing:border-box;margin:0;padding:0}',
-    'body{background:#0d0306;color:#fce7eb;font-family:Arial,sans-serif;padding:20px 12px 44px}',
-    '.box{max-width:640px;margin:0 auto;background:#1c040a;border:2px solid #d48c70;border-radius:14px;padding:20px}',
-    'h1{font-family:Georgia,serif;color:#ffd7c2;font-size:22px;text-align:center;margin-bottom:14px}',
-    'label{display:block;font-size:12px;font-weight:bold;color:#f3b59b;margin:10px 0 5px}',
-    'select,input{width:100%;padding:10px;border-radius:8px;border:1px solid #d48c70;background:#100205;color:#fff;font-size:14px}',
-    'button{margin-top:14px;width:100%;padding:11px;border-radius:99px;border:1px solid #d48c70;background:#4c0519;color:#ffd7c2;font-weight:bold;font-size:14px}',
-    '.st{margin-top:10px;text-align:center;font-size:13px;color:#86efac}',
-    '.list{margin-top:20px;border-top:1px solid rgba(212,140,112,0.3);padding-top:14px}',
-    '.item{display:flex;align-items:center;gap:10px;background:#120206;border:1px solid rgba(212,140,112,0.4);border-radius:8px;padding:8px;margin-bottom:8px}',
-    '.item img{width:56px;height:38px;object-fit:cover;border-radius:4px}',
-    '.t{flex:1;font-size:13px;color:#ffd7c2}',
-    '.del{width:auto;margin:0;padding:5px 10px;font-size:12px}',
-    '</style></head><body><div class="box">',
-    '<h1>AlleyCat0101 Hub Manager</h1>',
-    '<label>Password</label><input type="password" id="pw" placeholder="Enter password">',
-    '<label>Target Page</label><select id="sec"><option value="creations">Latest Creations</option><option value="featured">Featured Creations By</option><option value="traders">Trusted Traders</option><option value="hof">Hall of Fame</option></select>',
-    '<label>Title / Client Name</label><input type="text" id="title" placeholder="Title or Client Name">',
-    '<label>Note / Caption</label><input type="text" id="note" placeholder="Optional caption or note">',
-    '<label>Choose Image / GIF</label><input type="file" id="file" accept="image/*">',
-    '<label>Or Direct Image URL</label><input type="text" id="url" placeholder="https://files.catbox.moe/...">',
-    '<button onclick="pub()">Publish Now</button><div id="st" class="st"></div>',
-    `<div class="list"><label>Latest Creations (${creations.length})</label>${renderRows('creations', creations, 'title')}</div>`,
-    `<div class="list"><label>Featured Creations By (${featured.length})</label>${renderRows('featured', featured, 'name')}</div>`,
-    `<div class="list"><label>Trusted Traders (${traders.length})</label>${renderRows('traders', traders, 'name')}</div>`,
-    `<div class="list"><label>Hall of Fame (${hof.length})</label>${renderRows('hof', hof, 'name')}</div>`,
-    '</div><script>',
-    'async function pub(){',
-    '  const st=document.getElementById("st");st.textContent="Saving...";',
-    '  try{',
-    '    const password=document.getElementById("pw").value.trim();',
-    '    const sec=document.getElementById("sec").value;',
-    '    const title=document.getElementById("title").value.trim()||"New Entry";',
-    '    const note=document.getElementById("note").value.trim();',
-    '    const f=document.getElementById("file").files[0];',
-    '    let imageUrl=document.getElementById("url").value.trim();',
-    '    if(f){',
-    '      const fd=new FormData();fd.append("reqtype","fileupload");fd.append("fileToUpload",f);',
-    '      const r=await fetch("https://catbox.moe/user/api.php",{method:"POST",body:fd});',
-    '      imageUrl=(await r.text()).trim();',
-    '    }',
-    '    const res=await fetch("/api/"+sec,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({password,title,note,url:imageUrl})});',
-    '    const d=await res.json();if(!res.ok)throw new Error(d.error||"Failed");',
-    '    st.textContent="Saved!";setTimeout(()=>location.reload(),600);',
-    '  }catch(e){st.textContent=e.message;}',
-    '}',
-    'async function delItem(sec,id){',
-    '  const password=document.getElementById("pw").value.trim();',
-    '  const res=await fetch("/api/"+sec+"/"+encodeURIComponent(id),{method:"DELETE",headers:{"Content-Type":"application/json"},body:JSON.stringify({password})});',
-    '  if(res.ok)location.reload();else alert("Wrong password");',
-    '}',
-    '</script></body></html>'
-  ].join('');
+  const rows = (sec, arr, key) => arr.map((item) => `<div class="item"><img src="${esc(item.url)}"><div class="t">${esc(item[key])}</div><button class="del" onclick="delItem('${sec}','${esc(item.id)}')">Delete</button></div>`).join('');
+  res.send(`<!DOCTYPE html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AlleyCat0101 Hub Manager</title><style>*{box-sizing:border-box;margin:0;padding:0}body{background:#0d0306;color:#fce7eb;font-family:Arial,sans-serif;padding:20px 12px 44px}.box{max-width:640px;margin:0 auto;background:#1c040a;border:2px solid #d48c70;border-radius:14px;padding:20px}h1{font-family:Georgia,serif;color:#ffd7c2;font-size:22px;text-align:center;margin-bottom:14px}label{display:block;font-size:12px;font-weight:bold;color:#f3b59b;margin:10px 0 5px}select,input{width:100%;padding:10px;border-radius:8px;border:1px solid #d48c70;background:#100205;color:#fff;font-size:14px}button{margin-top:14px;width:100%;padding:11px;border-radius:99px;border:1px solid #d48c70;background:#4c0519;color:#ffd7c2;font-weight:bold;font-size:14px}.st{margin-top:10px;text-align:center;font-size:13px;color:#86efac}.list{margin-top:20px;border-top:1px solid rgba(212,140,112,0.3);padding-top:14px}.item{display:flex;align-items:center;gap:10px;background:#120206;border:1px solid rgba(212,140,112,0.4);border-radius:8px;padding:8px;margin-bottom:8px}.item img{width:56px;height:38px;object-fit:cover;border-radius:4px}.t{flex:1;font-size:13px;color:#ffd7c2}.del{width:auto;margin:0;padding:5px 10px;font-size:12px}</style></head><body><div class="box"><h1>AlleyCat0101 Hub Manager</h1><label>Password</label><input type="password" id="pw" placeholder="Enter password"><label>Target Page</label><select id="sec"><option value="creations">Latest Creations</option><option value="featured">Featured Creations By</option><option value="traders">Trusted Traders</option><option value="hof">Hall of Fame</option></select><label>Title / Client Name</label><input type="text" id="title" placeholder="Title or Client Name"><label>Note / Caption</label><input type="text" id="note" placeholder="Optional caption or note"><label>Choose Image / GIF</label><input type="file" id="file" accept="image/*"><label>Or Direct Image URL</label><input type="text" id="url" placeholder="https://files.catbox.moe/..."><button onclick="pub()">Publish Now</button><div id="st" class="st"></div><div class="list"><label>Latest Creations (${creations.length})</label>${rows('creations', creations, 'title')}</div><div class="list"><label>Featured Creations By (${featured.length})</label>${rows('featured', featured, 'name')}</div><div class="list"><label>Trusted Traders (${traders.length})</label>${rows('traders', traders, 'name')}</div><div class="list"><label>Hall of Fame (${hof.length})</label>${rows('hof', hof, 'name')}</div></div><script>async function pub(){const st=document.getElementById("st");st.textContent="Saving...";try{const password=document.getElementById("pw").value.trim();const sec=document.getElementById("sec").value;const title=document.getElementById("title").value.trim()||"New Entry";const note=document.getElementById("note").value.trim();const f=document.getElementById("file").files[0];let imageUrl=document.getElementById("url").value.trim();if(f){const fd=new FormData();fd.append("reqtype","fileupload");fd.append("fileToUpload",f);const r=await fetch("https://catbox.moe/user/api.php",{method:"POST",body:fd});imageUrl=(await r.text()).trim();}const res=await fetch("/api/"+sec,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({password,title,note,url:imageUrl})});const d=await res.json();if(!res.ok)throw new Error(d.error||"Failed");st.textContent="Saved!";setTimeout(()=>location.reload(),600);}catch(e){st.textContent=e.message;}}async function delItem(sec,id){const password=document.getElementById("pw").value.trim();const res=await fetch("/api/"+sec+"/"+encodeURIComponent(id),{method:"DELETE",headers:{"Content-Type":"application/json"},body:JSON.stringify({password})});if(res.ok)location.reload();else alert("Wrong password");}</script></body></html>`);
 });
 
 app.post('/api/:sec', async (req, res) => {
@@ -234,12 +130,7 @@ app.post('/api/:sec', async (req, res) => {
 app.delete('/api/:sec/:id', async (req, res) => {
   const { password } = req.body || {};
   if (password !== ADMIN_PASSWORD) return res.status(401).json({ error: 'Wrong password' });
-  const map = {
-    creations: ['alleycat_creations', DEFAULT_CREATIONS],
-    featured: ['alleycat_featured', DEFAULT_FEATURED],
-    traders: ['alleycat_traders', DEFAULT_TRADERS],
-    hof: ['alleycat_hof', DEFAULT_HOF]
-  };
+  const map = { creations: ['alleycat_creations', DEFAULT_CREATIONS], featured: ['alleycat_featured', DEFAULT_FEATURED], traders: ['alleycat_traders', DEFAULT_TRADERS], hof: ['alleycat_hof', DEFAULT_HOF] };
   const cfg = map[req.params.sec];
   if (!cfg) return res.status(400).json({ error: 'Invalid section' });
   const list = await getList(cfg[0], cfg[1]);
@@ -248,6 +139,4 @@ app.delete('/api/:sec/:id', async (req, res) => {
 });
 
 app.get('/', (req, res) => res.redirect('/latest-creations'));
-
 app.listen(PORT, () => console.log('AlleyCat0101 Hub running on ' + PORT));
-    
