@@ -42,7 +42,7 @@ const memoryStore = {
 };
 
 let cachedCounterBase = null;
-
+}
 async function getCounterBase() {
   if (cachedCounterBase) return cachedCounterBase;
   const response = await fetch(COUNTER_BG_URL, { headers: { 'User-Agent': 'Mozilla/5.0' } });
