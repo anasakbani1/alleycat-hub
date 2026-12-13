@@ -49,7 +49,6 @@ async function getCounterBase() {
   if (!response.ok) throw new Error('Failed to fetch counter base (' + response.status + ')');
   const rawBuffer = Buffer.from(await response.arrayBuffer());
 
-  // Resize and remove light/white outer background pixels so the counter blends cleanly on Torn
   const { data, info } = await sharp(rawBuffer)
     .resize({ width: 700, withoutEnlargement: true })
     .ensureAlpha()
@@ -60,13 +59,23 @@ async function getCounterBase() {
     const r = data[i], g = data[i + 1], b = data[i + 2];
     const minC = Math.min(r, g, b);
     const maxC = Math.max(r, g, b);
-    // Neutral bright white/light-grey outer pixels become transparent
-    if (minC > 215 && (maxC - minC) < 18) {
+    // Strip light-grey and off-white outer background pixels
+    if (minC > 195 && (maxC - minC) < 25) {
       data[i + 3] = 0;
-    } else if (minC > 185 && (maxC - minC) < 18) {
-      data[i + 3] = Math.round(((215 - minC) / 30) * 255);
+    } else if (minC > 170 && (maxC - minC) < 25) {
+      data[i + 3] = Math.round(((195 - minC) / 25) * 255);
     }
   }
+
+  const cleanBuffer = await sharp(data, {
+    raw: { width: info.width, height: info.height, channels: 4 }
+  }).png().toBuffer();
+
+  cachedCounterBase = { buffer: cleanBuffer, width: info.width, height: info.height };
+  return cachedCounterBase;
+}
+
+
 
   const cleanBuffer = await sharp(data, {
     raw: { width: info.width, height: info.height, channels: 4 }
