@@ -135,8 +135,8 @@ app.get('/lucky-counter.webp', async (req, res) => {
     const digits = String(count).padStart(6, '0').slice(-6).split('');
     const { width, height } = base;
     const boxCentersX = [0.161, 0.297, 0.433, 0.568, 0.704, 0.840];
-    const centerY = Math.round(height * 0.742);
-    const fontSize = Math.round(height * 0.30);
+    const centerY = Math.round(height * 0.775);
+    const fontSize = Math.round(height * 0.33);
 
     const textNodes = boxCentersX.map((rx, idx) => {
       const cx = Math.round(width * rx);
